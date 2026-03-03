@@ -220,6 +220,7 @@ public:
     void queuePurgeSubscriptionTree();
     void queueRemoveExpiredRetainedMessages();
     void queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client);
+    void queueSendSubAckInOriginatingClient(const std::shared_ptr<Client> client, const uint16_t originatingPacketId);
     void continuationOfAuthentication(std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData);
     void queueContinuationOfAuthentication(
             const std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData, const uint32_t delay_in_ms);
@@ -241,6 +242,7 @@ public:
     void queuePurgeStaleTrackedLazySubscriptions(const std::shared_ptr<BridgeState> &bridgeState, const PurgeTrackedSubscriptionModifier modifier);
     void retryProcessingTrackedSubscriptionMutationsAll(ProcessTrackedSubscriptionMutationsModifier modifier);
     void queueProcessTrackedSubscriptionMutations(const std::shared_ptr<BridgeState> &bridgeState, const ProcessTrackedSubscriptionMutationsModifier modifier);
+    void queueTimeoutTrackedSubscriptionStagedSubacksTimeouts();
 
     size_t getNrOfClients();
     void updateNrOfClients();
