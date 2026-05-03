@@ -117,6 +117,7 @@ public:
         Clients clients;
         std::forward_list<std::weak_ptr<Client>> clientsQueuedForRemoving;
         std::map<std::chrono::seconds, std::vector<KeepAliveCheck>> queuedKeepAliveChecks;
+        std::multimap<std::chrono::time_point<std::chrono::steady_clock, std::chrono::seconds>, SubAckReleaseTrigger> queuedSubackTimeouts;
         std::list<QueuedRetainedMessage> queuedRetainedMessages;
     };
 
@@ -224,6 +225,7 @@ public:
     void queueRemoveExpiredRetainedMessages();
     void queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client);
     void queueSendSubAckInOriginatingClient(const std::shared_ptr<Client> client, const uint16_t originatingPacketId);
+    void queueSubackReleaseTimeout(const SubAckReleaseTrigger &t);
     void continuationOfAuthentication(std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData);
     void queueContinuationOfAuthentication(
             const std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData, const uint32_t delay_in_ms);
