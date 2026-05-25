@@ -871,6 +871,10 @@ void MainApp::start()
                         client->setMqtt3QoSExceedAction(listener->mqtt3QoSExceedAction.value());
 
                     client->startAuthPending();
+
+                    if (listener->fmq_client_group_id)
+                        client->setPreAssignedFmqClientGroup(listener->fmq_client_group_id.value());
+
                     thread_data->giveClient(std::move(client));
 
                     globals->stats.socketConnects.inc();
