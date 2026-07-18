@@ -11,7 +11,7 @@
 #include "utils.h"
 #include "threadlocked.h"
 #include "trackedsubscriptionstate.h"
-#include "checkeduniqueptr.h"
+#include "checkedsharedptr.h"
 
 enum class BridgeTLSMode
 {
@@ -175,7 +175,9 @@ class BridgeState
     const int baseReconnectInterval = (get_random_int<int>() % 30) + 30;
     int intervalLogged = 0;
     std::optional<TlsFilesTimes> tlsCacheKey;
-    CheckedUniquePtr<TrackedSubscriptionState> mTrackedSubscriptions;
+
+    // Mutex-owned because it's created on demand after initial construction.
+    MutexOwned<CheckedSharedPtr<TrackedSubscriptionState>> mTrackedSubscriptions;
 
     void initSSL(bool force);
 
@@ -196,7 +198,7 @@ public:
     void resetReconnectCounter();
     void resetThreadOwners();
     void constructTrackedSubscriptions();
-    CheckedUniquePtr<TrackedSubscriptionState> &getTrackedSubscriptions();
+    CheckedSharedPtr<TrackedSubscriptionState> getTrackedSubscriptions();
     void stealTrackedSubscriptions(BridgeState &other);
 };
 
