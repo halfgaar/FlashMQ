@@ -395,8 +395,8 @@ PacketDropReason Client::writeMqttPacket(const MqttPacket &packet)
     auto write_buf_locked = writebuf.lock();
 
     // "Where a Packet is too large to send, the Server MUST discard it without sending it and then behave as if it had completed
-    // sending that Application Message [MQTT-3.1.2-25]."
-    if (packetSize > write_buf_locked->maxOutgoingPacketSize)
+    // sending that Application Message [MQTT-3.1.2-25]." Note: application messages are separate from control packets.
+    if (packet.packetType == PacketType::PUBLISH && packetSize > write_buf_locked->maxOutgoingPacketSize)
     {
         return PacketDropReason::BiggerThanPacketLimit;
     }
