@@ -198,6 +198,7 @@ ConfigFileParser::ConfigFileParser(const std::string &path) :
     validKeys.insert("allow_unsafe_clientid_chars");
     validKeys.insert("allow_unsafe_username_chars");
     validKeys.insert("client_initial_buffer_size");
+    validKeys.insert("max_keepalive");
     validKeys.insert("max_packet_size");
     validKeys.insert("max_qos");
     validKeys.insert("mqtt3_qos_exceed_action");
@@ -1007,6 +1008,23 @@ void ConfigFileParser::loadFile(bool test)
                         throw ConfigFileException(oss.str());
                     }
                     tmpSettings.maxPacketSize = newVal;
+                }
+
+                if (testKeyValidity(key, "max_keepalive", validKeys))
+                {
+                    int x { value_to_int_ranged<int>(key, value) };
+
+                    if (x != -1 && x < 5)
+                    {
+                        std::ostringstream oss;
+                        oss << "Value '" << value << "' out of range for '" << key << "', which must be between 5 and 65535, or -1 to disable.";
+                        throw ConfigFileException(oss.str());
+                    }
+
+                    if (x < 0)
+                        tmpSettings.maxKeepAlive.reset();
+                    else
+                        tmpSettings.maxKeepAlive = value_to_int_ranged<uint16_t>(key, value, 5);
                 }
 
                 if (testKeyValidity(key, "max_qos", validKeys))

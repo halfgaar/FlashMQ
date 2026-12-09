@@ -595,6 +595,12 @@ const FMQSockaddr &Client::getAddr() const
     return this->addr;
 }
 
+std::string Client::keepaliveText() const
+{
+    const std::string val = this->keepalive.has_value() ? std::to_string(this->keepalive.value()) + "s" : "none";
+    return val;
+}
+
 std::string Client::repr()
 {
     std::string transport(this->transportStr);
@@ -628,8 +634,8 @@ std::string Client::repr()
     }
 
     std::string s = formatString(
-        "[%sClientID='%s', %susername='%s', fd=%d, keepalive=%ds, transport='%s', address='%s', prot=%s, clean=%d]",
-        bridge.c_str(), clientid.c_str(), fmq_client_group_id_part.c_str(), username.c_str(), fd.get(), keepalive,
+        "[%sClientID='%s', %susername='%s', fd=%d, keepalive=%s, transport='%s', address='%s', prot=%s, clean=%d]",
+        bridge.c_str(), clientid.c_str(), fmq_client_group_id_part.c_str(), username.c_str(), fd.get(), keepaliveText().c_str(),
         transport.c_str(), this->addr.getText().c_str(), protocolVersionString(protocolVersion).c_str(), this->clean_start);
 
     return s;
@@ -652,22 +658,31 @@ std::string Client::repr_endpoint()
  */
 bool Client::keepAliveExpired()
 {
-    if (keepalive == 0)
+    auto timeout = getConnectionTimeout();
+
+    if (!timeout.has_value())
         return false;
 
     const std::chrono::time_point<std::chrono::steady_clock> now = std::chrono::steady_clock::now();
-
-    std::chrono::seconds x(keepalive + keepalive/2);
-    bool result = (lastActivity + x) < now;
+    bool result = (lastActivity + timeout.value()) < now;
     return result;
+}
+
+std::optional<std::chrono::seconds> Client::getConnectionTimeout() const
+{
+    if (!keepalive.has_value())
+        return {};
+
+    std::chrono::seconds timeout { keepalive.value() + keepalive.value()/2 };
+    return timeout;
 }
 
 std::string Client::getKeepAliveInfoString() const
 {
     std::chrono::seconds secondsSinceLastActivity = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - lastActivity);
 
-    std::string s = formatString("authenticated=%s, keep-alive=%ss, last activity=%s seconds ago.", std::to_string(authenticated).c_str(), std::to_string(keepalive).c_str(),
-                                  std::to_string(secondsSinceLastActivity.count()).c_str());
+    std::string s = formatString("authenticated=%s, keep-alive=%s, last activity=%s seconds ago.", std::to_string(authenticated).c_str(),
+                                 keepaliveText().c_str(), std::to_string(secondsSinceLastActivity.count()).c_str());
     return s;
 }
 
@@ -1055,7 +1070,7 @@ void Client::bufferToMqttPackets(std::vector<MqttPacket> &packetQueueIn, std::sh
 
 void Client::setClientProperties(
     ProtocolVersion protocolVersion, const std::string &clientId, const std::optional<std::string> &fmq_client_group_id, const std::string username,
-    bool connectPacketSeen, uint16_t keepalive)
+    bool connectPacketSeen, std::optional<uint16_t> keepalive)
 {
     const Settings *settings = ThreadGlobals::getSettings();
 
@@ -1065,7 +1080,7 @@ void Client::setClientProperties(
 
 void Client::setClientProperties(
     ProtocolVersion protocolVersion, const std::string &clientId, const std::optional<std::string> &fmq_client_group_id, const std::string username,
-    bool connectPacketSeen, uint16_t keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue)
+    bool connectPacketSeen, std::optional<uint16_t> keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue)
 {
     this->protocolVersion = protocolVersion;
     this->clientid = clientId;
@@ -1081,11 +1096,11 @@ void Client::setClientProperties(
     }
 }
 
-void Client::setClientProperties(bool connectPacketSeen, uint16_t keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue, bool supportsRetained)
+void Client::setClientProperties(bool connectPacketSeen, std::optional<uint16_t> keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue, bool supportsRetained)
 {
     if (logger->wouldLog(LOG_DEBUG))
     {
-        logger->log(LOG_DEBUG) << "Client '" << repr() << "' properties set: keep_alive=" << keepalive << ", max_outgoing_packet_size=" << maxOutgoingPacketSize
+        logger->log(LOG_DEBUG) << "Client '" << repr() << "' properties set: keep_alive=" << keepaliveText() << ", max_outgoing_packet_size=" << maxOutgoingPacketSize
                                << ", max_outgoing_topic_aliases=" << maxOutgoingTopicAliasValue << ".";
     }
 
@@ -1177,25 +1192,16 @@ void Client::setDisconnectReasonFromSocketError()
 std::chrono::seconds Client::getSecondsTillKeepAliveAction() const
 {
     if (isOutgoingConnection())
-        return std::chrono::seconds(this->keepalive);
+        return std::chrono::seconds(this->keepalive.value_or(120));
 
     if (!this->authenticated)
         return std::chrono::seconds(30);
 
-    if (this->keepalive == 0)
-        return std::chrono::seconds(0);
+    const std::chrono::seconds timeout = getConnectionTimeout().value_or(std::chrono::seconds(300));
+    const std::chrono::time_point<std::chrono::steady_clock> kill_at = this->lastActivity + timeout + std::chrono::seconds(2);
 
-    const uint32_t timeOfSilenceMeansKill = this->keepalive + (this->keepalive / 2) + 2;
-    std::chrono::time_point<std::chrono::steady_clock> killTime = this->lastActivity + std::chrono::seconds(timeOfSilenceMeansKill);
-
-    std::chrono::seconds secondsTillKillTime = std::chrono::duration_cast<std::chrono::seconds>(killTime - std::chrono::steady_clock::now());
-
-    // We floor it, but also protect against the theoretically impossible negative value. Kill time shouldn't be in the past, because then we would
-    // have killed it already.
-    if (secondsTillKillTime < std::chrono::seconds(5))
-        return std::chrono::seconds(5);
-
-    return secondsTillKillTime;
+    std::chrono::seconds secondsTillKillTime = std::chrono::duration_cast<std::chrono::seconds>(kill_at - std::chrono::steady_clock::now());
+    return std::max(secondsTillKillTime, std::chrono::seconds::zero());
 }
 
 const std::optional<std::string> &Client::getLocalPrefix() const

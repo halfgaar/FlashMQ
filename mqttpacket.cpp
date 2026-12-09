@@ -14,6 +14,7 @@ See LICENSE for license details.
 #include <list>
 #include <cassert>
 #include <bit>
+#include <limits>
 
 #include "globals.h"
 #include "threaddata.h"
@@ -703,7 +704,12 @@ ConnectData MqttPacket::parseConnectData(std::shared_ptr<Client> &sender)
     if (result.will_qos > 2)
         throw ProtocolError("Invalid QoS for will.", ReasonCodes::MalformedPacket);
 
-    result.keep_alive = readTwoBytesToUInt16();
+    const uint16_t _keepalive = readTwoBytesToUInt16();
+
+    if (_keepalive > 0)
+        result.keep_alive = _keepalive;
+    if (settings.maxKeepAlive.has_value())
+        result.keep_alive = std::min<uint16_t>(result.keep_alive.value_or(std::numeric_limits<uint16_t>::max()), settings.maxKeepAlive.value());
 
     if (protocolVersion == ProtocolVersion::Mqtt5)
     {
@@ -713,7 +719,8 @@ ConnectData MqttPacket::parseConnectData(std::shared_ptr<Client> &sender)
          */
         result.session_expire = 0;
 
-        result.keep_alive = std::max<uint16_t>(result.keep_alive, 5);
+        if (result.keep_alive.has_value())
+            result.keep_alive = std::max<uint16_t>(5, result.keep_alive.value());
 
         const size_t proplen = decodeVariableByteIntAtPos();
         const size_t prop_end_at = pos + proplen;
@@ -1303,7 +1310,7 @@ void MqttPacket::handleConnect(std::shared_ptr<Client> &sender)
             connAck->propertyBuilder->writeWildcardSubscriptionAvailable(1);
             connAck->propertyBuilder->writeSubscriptionIdentifiersAvailable(static_cast<uint8_t>(settings.subscriptionIdentifierEnabled));
             connAck->propertyBuilder->writeSharedSubscriptionAvailable(1);
-            connAck->propertyBuilder->writeServerKeepAlive(connectData.keep_alive);
+            connAck->propertyBuilder->writeServerKeepAlive(connectData.keep_alive.value_or(0));
 
             if (!connectData.authenticationMethod.empty())
             {

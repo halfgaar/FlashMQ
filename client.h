@@ -133,7 +133,7 @@ class Client
     std::string username;
     std::optional<std::string> fmq_client_group_id;
     std::optional<std::string> client_id_prefix;
-    uint16_t keepalive = 10;
+    std::optional<uint16_t> keepalive = 10;
     bool clean_start = false;
     X509ClientVerification x509ClientVerification = X509ClientVerification::None;
     AllowListenerAnonymous allowAnonymousOverride = AllowListenerAnonymous::None;
@@ -207,10 +207,10 @@ public:
     void respondWithRedirectURL(const std::string &request);
     void bufferToMqttPackets(std::vector<MqttPacket> &packetQueueIn, std::shared_ptr<Client> &sender);
     void setClientProperties(ProtocolVersion protocolVersion, const std::string &clientId, const std::optional<std::string> &fmq_client_group_id,
-                             const std::string username, bool connectPacketSeen, uint16_t keepalive);
+                             const std::string username, bool connectPacketSeen, std::optional<uint16_t> keepalive);
     void setClientProperties(ProtocolVersion protocolVersion, const std::string &clientId, const std::optional<std::string> &fmq_client_group_id,
-                             const std::string username, bool connectPacketSeen, uint16_t keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue);
-    void setClientProperties(bool connectPacketSeen, uint16_t keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue, bool supportsRetained);
+                             const std::string username, bool connectPacketSeen, std::optional<uint16_t> keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue);
+    void setClientProperties(bool connectPacketSeen, std::optional<uint16_t> keepalive, uint32_t maxOutgoingPacketSize, uint16_t maxOutgoingTopicAliasValue, bool supportsRetained);
     void setWill(const std::string &topic, const std::string &payload, bool retain, uint8_t qos);
     void stageWill(WillPublish &&willPublish);
     void setWillFromStaged();
@@ -249,9 +249,11 @@ public:
     DisconnectStage getDisconnectStage() const { return disconnectStage; }
 
     const FMQSockaddr &getAddr() const;
+    std::string keepaliveText() const;
     std::string repr();
     std::string repr_endpoint();
     bool keepAliveExpired();
+    std::optional<std::chrono::seconds> getConnectionTimeout() const;
     std::string getKeepAliveInfoString() const;
     void resetBuffersIfEligible();
 

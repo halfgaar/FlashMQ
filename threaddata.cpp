@@ -169,10 +169,6 @@ void ThreadData::queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client, 
     assert(pthread_self() == thread_id);
 
     const std::chrono::seconds k = client->getSecondsTillKeepAliveAction();
-
-    if (k == std::chrono::seconds(0))
-        return;
-
     const std::chrono::seconds when = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch() + k);
 
     KeepAliveCheck check(client);

@@ -28,7 +28,7 @@ struct ConnectData
     bool will_flag = false;
     bool clean_start = false;
 
-    uint16_t keep_alive = 0;
+    std::optional<uint16_t> keep_alive;
 
     // Content from properties
     uint16_t client_receive_max;
