@@ -405,6 +405,20 @@ multi-value-param one 'two' "three" "with ' char"
           </para>
         </listitem>
       </varlistentry>
+      <varlistentry xml:id="max_keepalive" condition="flashmq ≥ 1.28.0">
+        <term><option>max_keepalive</option> <replaceable>-1|5-65535</replaceable></term>
+        <listitem>
+          <para>
+            Maximum keep-alive a client may use; higher values, and 0, are clamped to this. This is to prevent clients from dictating how long the server should hold on to resources (connections, buffers, etc), either with a high keep-alive, or no keep-alives (value 0). Note that MQTT3 has no ability to communicate this back to the client, so it will get disconnected unexpectedly.
+          </para>
+          <para>
+            A value of -1 disables keep-alive clamping. This also allows a client, MQTT3 or MQTT5, to set 0 as keep-alive value. This may be useful for clients with networks with frequent dropouts, although when message delivery is attempted on such connections, they will generate errors and also get disconnected.
+          </para>
+          <para>
+            Default value: <literal>900</literal>
+          </para>
+        </listitem>
+      </varlistentry>
       <varlistentry>
         <term xml:id="max_qos_msg_pending_per_client"><option>max_qos_msg_pending_per_client</option> <replaceable>number</replaceable></term>
         <term xml:id="max_qos_bytes_pending_per_client"><option>max_qos_bytes_pending_per_client</option> <replaceable>bytes</replaceable></term>
