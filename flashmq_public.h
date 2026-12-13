@@ -125,7 +125,7 @@ enum class ServerDisconnectReasons
  *
  * FlashMQ makes no distinction between INFO and NOTICE.
  */
-void API flashmq_logf(int level, const char *str, ...);
+void API flashmq_logf(int level, const char *str, ...) __attribute__((format(printf, 2, 3)));
 
 /**
  * @brief flashmq_plugin_remove_client queues a removal of a client in the proper thread, including session if required. It can be called by

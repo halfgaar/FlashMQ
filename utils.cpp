@@ -403,7 +403,7 @@ void testSslVerifyLocations(const std::string &caFile, const std::string &caDir,
     }
 }
 
-std::string formatString(const std::string str, ...)
+std::string formatString(const char *str, ...)
 {
     constexpr const int bufsize = 512;
 
@@ -412,7 +412,7 @@ std::string formatString(const std::string str, ...)
 
     va_list valist;
     va_start(valist, str);
-    int rc = vsnprintf(buf, bufsize, str.c_str(), valist);
+    int rc = vsnprintf(buf, bufsize, str, valist);
     va_end(valist);
 
     if (rc < 0)

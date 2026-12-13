@@ -24,13 +24,6 @@ LogLine::LogLine(std::string &&line, bool alsoToStdOut) :
 
 }
 
-LogLine::LogLine(const char *s, size_t len, bool alsoToStdOut) :
-    line(s, len),
-    alsoToStdOut(alsoToStdOut)
-{
-
-}
-
 LogLine::LogLine() :
     alsoToStdOut(true)
 {
@@ -375,10 +368,6 @@ void Logger::logf(int level, const char *str, va_list valist)
     if ((level & curLogLevel) == 0)
         return;
 
-    std::string s = getPrefix(level);
-    s.append(str);
-    const char *logfmtstring = s.c_str();
-
     constexpr const int buf_size = 512;
 
     char buf[buf_size + 1];
@@ -387,12 +376,14 @@ void Logger::logf(int level, const char *str, va_list valist)
     va_list valist2;
     va_copy(valist2, valist);
 
-    const int rc = vsnprintf(buf, buf_size, logfmtstring, valist2);
+    const int rc = vsnprintf(buf, buf_size, str, valist2);
     va_end(valist2);
     if (rc < 0)
         return;
     size_t len = std::min<size_t>(buf_size, strlen(buf));
-    LogLine line(buf, len, alsoLogToStd);
+    std::string final_line = getPrefix(level);
+    final_line.append(buf, len);
+    LogLine line(std::move(final_line), alsoLogToStd);
     data.lock()->lines.push(std::move(line));
     sem_post(&linesPending);
 }

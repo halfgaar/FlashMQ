@@ -31,7 +31,7 @@ void MainTests::forkingTestBridgeWithLocalAndRemotePrefix()
         cleanup();
 
         ConfFileTemp confFile;
-        const std::string config = R"(
+        const char *config = R"(
 allow_anonymous true
 log_debug false
 
@@ -113,7 +113,7 @@ void MainTests::forkingTestBridgePrefixesOtherClientsUnaffected()
         cleanup();
 
         ConfFileTemp confFile;
-        const std::string config = R"(
+        const char *config = R"(
 allow_anonymous true
 log_debug false
 
@@ -228,7 +228,7 @@ void MainTests::forkingTestBridgeWithOnlyRemotePrefix()
         cleanup();
 
         ConfFileTemp confFile;
-        const std::string config = R"(
+        const char *config = R"(
 allow_anonymous true
 log_debug false
 
@@ -335,7 +335,7 @@ void MainTests::forkingTestBridgeWithOnlyLocalPrefix()
         cleanup();
 
         ConfFileTemp confFile;
-        const std::string config = R"(
+        const char *config = R"(
 allow_anonymous true
 log_debug false
 
@@ -561,7 +561,7 @@ void MainTests::forkingTestBridgeZWithLocalAndRemotePrefixRetained()
 
         ConfFileTemp conf_file_remote;
         {
-            const std::string config_remote = R"(
+            const char *config_remote = R"(
 allow_anonymous true
 log_debug false
 
@@ -591,7 +591,7 @@ listen {
 
         ConfFileTemp conf_file_local;
         {
-            const std::string config_local = R"(
+            const char *config_local = R"(
 allow_anonymous true
 log_debug false
 
@@ -701,7 +701,7 @@ void MainTests::forkingTestBridgeWithLocalAndRemotePrefixQueuedQoS()
         cleanup();
 
         ConfFileTemp conf_file_local;
-        const std::string config_local = R"(
+        const char *config_local = R"(
 allow_anonymous true
 log_debug false
 
@@ -739,7 +739,7 @@ listen {
         FlashMQTempDir remote_server_storage_dir;
 
         ConfFileTemp conf_file_remote;
-        const std::string config_remote = R"(
+        const char *config_remote = R"(
 allow_anonymous true
 log_debug false
 storage_dir %s

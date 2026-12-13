@@ -25,7 +25,7 @@ endif()
 add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden)
 add_link_options(-rdynamic)
 
-add_compile_options(-Wall -Wextra)
+add_compile_options(-Wall -Wextra -Werror=format -Werror=format-security -Werror=format-nonliteral)
 
 add_executable(flashmq
     ${FLASHMQ_HEADERS}
