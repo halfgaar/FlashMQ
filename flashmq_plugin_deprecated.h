@@ -17,7 +17,7 @@ public:
     static constexpr int getLen();
 };
 
-void API mosquitto_log_printf(int level, const char *fmt, ...);
+void API mosquitto_log_printf(int level, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void API flashmq_get_client_address(const std::weak_ptr<Client> &client, std::string *text, FlashMQSockAddr *addr);
 void API flashmq_plugin_remove_client(const std::string &clientid, bool alsoSession, ServerDisconnectReasons reasonCode);
 void API flashmq_plugin_remove_subscription(const std::string &clientid, const std::string &topicFilter);

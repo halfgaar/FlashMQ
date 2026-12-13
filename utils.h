@@ -317,7 +317,7 @@ std::string base64Encode(const unsigned char *input, const size_t length);
 void testSsl(const std::string &fullchain, const std::string &privkey);
 void testSslVerifyLocations(const std::string &caFile, const std::string &caDir, const std::string &error);
 
-std::string formatString(const std::string str, ...);
+std::string formatString(const char *str, ...) __attribute__((format(printf, 1, 2)));
 
 std::string_view dirnameOf(std::string_view fname);
 

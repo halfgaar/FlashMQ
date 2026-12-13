@@ -686,7 +686,7 @@ void Authentication::fdReady(int fd, int events, const std::weak_ptr<void> &p)
         }
         catch (std::exception &ex)
         {
-            logger->logf(LOG_ERR, "In 'flashmq_plugin_poll_event_v1(): '", ex.what());
+            logger->log(LOG_ERR) << "In 'flashmq_plugin_poll_event_v1()': " << ex.what();
         }
     }
 }
@@ -745,7 +745,7 @@ void Authentication::loadMosquittoPasswordFile()
                 {
                     if (field.size() == 0)
                     {
-                        throw std::runtime_error(formatString("An empty field was found in '%'", line.c_str()));
+                        throw std::runtime_error(formatString("An empty field was found in '%s'", line.c_str()));
                     }
                 }
 

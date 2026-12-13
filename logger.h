@@ -53,7 +53,6 @@ class LogLine
 
 public:
     LogLine(std::string &&line, bool alsoToStdOut);
-    LogLine(const char *s, size_t len, bool alsoToStdOut);
     LogLine();
     LogLine(const LogLine &other) = delete;
     LogLine(LogLine &&other) = default;
@@ -91,8 +90,8 @@ class Logger
 public:
     static Logger *getInstance();
     void logstring(int level, const std::string &str);
-    void logf(int level, const char *str, va_list args);
-    void logf(int level, const char *str, ...);
+    void logf(int level, const char *str, va_list args) __attribute__((format(printf, 3, 0)));
+    void logf(int level, const char *str, ...) __attribute__((format(printf, 3, 4)));
     StreamToLog log(int level);
     bool wouldLog(int level) const;
 

@@ -21,7 +21,7 @@ endif()
 
 add_link_options(-rdynamic)
 
-add_compile_options(-Wall -Wextra -fsanitize=address)
+add_compile_options(-Wall -Wextra -fsanitize=address -Werror=format -Werror=format-security)
 add_link_options(-fsanitize=address)
 
 add_library(test_plugin SHARED

@@ -341,7 +341,10 @@ bool Session::clearQosMessage(uint16_t packet_id, bool qosHandshakeEnds)
     MutexLocked<QoSData> qos_locked = qos.lock();
 
     if (logger->wouldLog(LOG_PUBLISH))
-        logger->logf(LOG_PUBLISH, "Clearing QoS message for '%s', packet id '%d'. Left in queue: %d", client_id.c_str(), packet_id, qos_locked->getQueuedCount());
+    {
+        logger->log(LOG_PUBLISH)
+            << "Clearing QoS message for '" << client_id << "', packet id '" << packet_id << "'. Left in queue: " << qos_locked->getQueuedCount();
+    }
 
     // Sessions destroyed on disconnect don't queue QoS messages, but the packet ID is still marked used while in flight.
     if (!destroyOnDisconnect)
@@ -497,8 +500,9 @@ bool Session::removeIncomingQoS2MessageId(u_int16_t packet_id)
 
     if (logger->wouldLog(LOG_PUBLISH))
     {
-        logger->logf(LOG_PUBLISH, "As QoS 2 receiver: publish released (PUBREL) for '%s', packet id '%d'. Left in queue: %d",
-                     client_id.c_str(), packet_id, qos_locked->incomingQoS2MessageIds.size());
+        logger->log(LOG_PUBLISH)
+            << "As QoS 2 receiver: publish released (PUBREL) for '" << client_id << "', packet id '" << packet_id << "'. Left in queue: "
+            << qos_locked->incomingQoS2MessageIds.size();
     }
 
     bool result = false;
@@ -525,8 +529,9 @@ void Session::removeOutgoingQoS2MessageId(u_int16_t packet_id)
 
     if (logger->wouldLog(LOG_PUBLISH))
     {
-        logger->logf(LOG_PUBLISH, "As QoS 2 sender: publish complete (PUBCOMP) for '%s', packet id '%d'. Left in queue: %d",
-                     client_id.c_str(), packet_id, qos_locked->outgoingQoS2MessageIds.size());
+        logger->log(LOG_PUBLISH)
+            << "As QoS 2 sender: publish complete (PUBCOMP) for '" << client_id << "', packet id '" << packet_id << "'. Left in queue: "
+            << qos_locked->outgoingQoS2MessageIds.size();
     }
 
     const auto it = qos_locked->outgoingQoS2MessageIds.find(packet_id);
