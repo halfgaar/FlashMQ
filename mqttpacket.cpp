@@ -1795,7 +1795,7 @@ void MqttPacket::handleSubscribe(std::shared_ptr<Client> &sender)
             throw ProtocolError(formatString("Invalid subscribe path: %s", topic.c_str()), ReasonCodes::MalformedPacket);
 
         if (qos > 2)
-            throw ProtocolError("QoS is greater than 2, and/or reserved bytes in QoS field are not 0.", ReasonCodes::MalformedPacket);
+            throw ProtocolError("QoS is greater than 2 after subscribe alteration.", ReasonCodes::ProtocolError);
 
         qos = std::min<uint8_t>(qos, sender->getMaxQos());
 

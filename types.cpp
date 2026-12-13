@@ -9,6 +9,7 @@ See LICENSE for license details.
 */
 
 #include <cassert>
+#include <stdexcept>
 
 #include "types.h"
 #include "mqtt5properties.h"
@@ -19,7 +20,14 @@ See LICENSE for license details.
 SubscriptionOptionsByte::SubscriptionOptionsByte(uint8_t byte) :
     b(byte)
 {
+    if (byte & 0b11000000)
+        throw ProtocolError("Reserved bits in subscription option bytes must be 0", ReasonCodes::MalformedPacket);
 
+    if ((byte & 0b00000011) == 0b00000011)
+        throw ProtocolError("SubscriptionOptionsByte: QoS value must be <= 2", ReasonCodes::ProtocolError);
+
+    if ((byte & 0b00110000) == 0b00110000)
+        throw ProtocolError("Retain Handling value > 2 is protocol error", ReasonCodes::ProtocolError);
 }
 
 SubscriptionOptionsByte::SubscriptionOptionsByte(uint8_t qos, bool noLocal, bool retainAsPublished, RetainHandling retainHandling) :
@@ -29,7 +37,11 @@ SubscriptionOptionsByte::SubscriptionOptionsByte(uint8_t qos, bool noLocal, bool
         (static_cast<uint8_t>(retainAsPublished) << 3) |
         (static_cast<uint8_t>(retainHandling) << 4) )
 {
+    if (qos > 2)
+        throw std::invalid_argument("SubscriptionOptionsByte: QoS value must be <= 2");
 
+    if (static_cast<uint8_t>(retainHandling) > 2)
+        throw std::invalid_argument("Retain Handling value > 2 is protocol error");
 }
 
 bool SubscriptionOptionsByte::getNoLocal() const
@@ -48,10 +60,6 @@ RetainHandling SubscriptionOptionsByte::getRetainHandling() const
 {
     uint8_t x = b & 0b00110000;
     x = x >> 4;
-
-    if (x == 4)
-        throw ProtocolError("Retain Handling value of 4 is protocol error", ReasonCodes::ProtocolError);
-
     return static_cast<RetainHandling>(x);
 }
 
