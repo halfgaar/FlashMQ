@@ -128,6 +128,15 @@ enum class ServerDisconnectReasons
 void API flashmq_logf(int level, const char *str, ...) __attribute__((format(printf, 2, 3)));
 
 /**
+ * @brief Non-format counterpart to flashmq_logf
+ * @param level
+ * @param str
+ *
+ * [Introduced in FlashMQ 1.28.0]
+ */
+void API flashmq_log(int level, const std::string &str);
+
+/**
  * @brief flashmq_plugin_remove_client queues a removal of a client in the proper thread, including session if required. It can be called by
  *        plugin code (meaning this function does not need to be implemented).
  * @param session Can be obtained with flashmq_get_session_pointer().

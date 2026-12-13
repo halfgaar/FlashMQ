@@ -29,6 +29,12 @@ void flashmq_logf(int level, const char *str, ...)
     va_end(valist);
 }
 
+void flashmq_log(int level, const std::string &str)
+{
+    Logger *logger = Logger::getInstance();
+    logger->logstring(level, str);
+}
+
 void mosquitto_log_printf(int level, const char *fmt, ...)
 {
     Logger *logger = Logger::getInstance();
