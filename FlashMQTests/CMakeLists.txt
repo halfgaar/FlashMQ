@@ -16,7 +16,7 @@ if (FMQ_NO_SSE)
     add_definitions(-DFMQ_NO_SSE)
     message("Building tests wihout SSE.")
 else()
-    SET(CMAKE_CXX_FLAGS "-msse4.2")
+    add_compile_options(-msse4.2)
 endif()
 
 add_link_options(-rdynamic)

@@ -19,7 +19,7 @@ endif()
 
 check_cxx_compiler_flag("-msse4.2"   COMPILER_RT_HAS_MSSE4_2_FLAG)
 if (${COMPILER_RT_HAS_MSSE4_2_FLAG})
-    SET(CMAKE_CXX_FLAGS "-msse4.2")
+    add_compile_options(-msse4.2)
 endif()
 
 add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden)
