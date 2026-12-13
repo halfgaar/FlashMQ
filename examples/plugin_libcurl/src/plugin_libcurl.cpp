@@ -158,7 +158,7 @@ AuthResult flashmq_plugin_login_check(
         curl_easy_setopt(c->easy_handle.get(), CURLOPT_WRITEDATA, c.get()); // The pointer set we get in the above function.
         curl_easy_setopt(c->easy_handle.get(), CURLOPT_PRIVATE, c.get()); // The pointer set we get back with 'curl_easy_getinfo', for when the request is finished.
 
-        flashmq_logf(LOG_INFO, "Asking an HTTP server");
+        flashmq_log(LOG_INFO, "Asking an HTTP server");
 
         // Keep in mind that DNS resovling may be blocking too. You could perhaps resolve the DNS once and use the result. But,
         // libcurl actually has some DNS caching as well.
