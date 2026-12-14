@@ -768,8 +768,19 @@ ssize_t IoWrapper::readWebsocketAndOrSsl(int fd, void *buf, size_t nbytes, IoWra
 
     n = websocketBytesToReadBuffer(buf, nbytes, error);
 
+    /*
+     * Like SSL reads: WantRead when there are buffered websocket bytes left that epoll won't tell us about. Otherwise, it's
+     * like a normal read: Success when we returned data, Wouldblock when there is nothing.
+     */
     if (*error != IoWrapResult::Disconnected)
-        *error = websocketPendingBytes.usedBytes() == 0 ? IoWrapResult::Wouldblock : IoWrapResult::WantRead;
+    {
+        if (websocketPendingBytes.usedBytes() > 0)
+            *error = IoWrapResult::WantRead;
+        else if (n > 0)
+            *error = IoWrapResult::Success;
+        else
+            *error = IoWrapResult::Wouldblock;
+    }
 
     return n;
 }
