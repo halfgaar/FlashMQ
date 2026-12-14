@@ -350,6 +350,7 @@ MainTests::MainTests()
     REGISTER_FUNCTION3(testFlowControlNegativeQuota);
     REGISTER_FUNCTION(testFlowControlQuotaAfterReconnectWithInflightQoS2);
     REGISTER_FUNCTION(testPubRecForUnknownIdNotRecorded);
+    REGISTER_FUNCTION(testMaxSizePacketFitsInReadBuffer);
     REGISTER_FUNCTION(testSessionTakeoverOtherUsername);
     REGISTER_FUNCTION(testCorrelationData);
     REGISTER_FUNCTION(testSubscriptionIdOnlineClient);

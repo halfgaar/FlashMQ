@@ -3474,3 +3474,50 @@ void MainTests::testPubRecForUnknownIdNotRecorded()
         }
     }
 }
+
+/**
+ * The read buffer stopped growing when doubling it would exceed the max packet size. But, the usable space of a circular buffer
+ * is one less than its capacity, so a packet of exactly max_packet_size (or any size above the last power of two) never fit. The
+ * client then stopped being read from, with a full buffer that never drained.
+ */
+void MainTests::testMaxSizePacketFitsInReadBuffer()
+{
+    const std::vector<uint32_t> max_packet_sizes {4096, 6000};
+
+    for (const uint32_t max_packet_size : max_packet_sizes)
+    {
+        ConfFileTemp confFile;
+        confFile.writeLine("allow_anonymous yes");
+        confFile.writeLine("client_initial_buffer_size 1024");
+        confFile.writeLine("client_max_write_buffer_size 4096");
+        confFile.writeLine("max_packet_size " + std::to_string(max_packet_size));
+        confFile.closeFile();
+
+        std::vector<std::string> args {"--config-file", confFile.getFilePath()};
+
+        cleanup();
+        init(args);
+
+        FlashMQTestClient sender;
+        sender.start();
+        sender.connectClient(ProtocolVersion::Mqtt311);
+
+        // Size the payload so the whole packet is exactly the max packet size. The remaining length encoding grows with it, so measure.
+        Publish pub("a/b", std::string(max_packet_size, 'x'), 1);
+        {
+            MqttPacket sizeCheck(ProtocolVersion::Mqtt311, pub);
+            sizeCheck.setPacketId(1);
+            pub.payload.resize(pub.payload.size() - (sizeCheck.getSizeIncludingNonPresentHeader() - max_packet_size));
+        }
+
+        MqttPacket pubPack(ProtocolVersion::Mqtt311, pub);
+        pubPack.setPacketId(1);
+        MYCASTCOMPARE(pubPack.getSizeIncludingNonPresentHeader(), max_packet_size);
+
+        // Throws when there is no PUBACK.
+        sender.publish(pub);
+
+        // And the connection still works after that.
+        sender.publish("a/b", "small", 1);
+    }
+}
