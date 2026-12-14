@@ -233,6 +233,7 @@ class MainTests
     void testWebsocketHugePing();
     void testWebsocketManyBigPingFrames();
     void testWebsocketClose();
+    void testWebsocketFrameExactlyFillsReadBuffer();
     void testHttpHeaderNewlines();
 
     void testGetRnLine();

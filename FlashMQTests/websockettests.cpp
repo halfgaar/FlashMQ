@@ -730,6 +730,144 @@ void MainTests::testWebsocketClose()
     }
 }
 
+/**
+ * Websocket reads can return data together with 'would block'. There was a bug where, when such data exactly filled the read
+ * buffer, the buffer wasn't grown. If that data was an incomplete MQTT packet, the client would never be read from again.
+ */
+void MainTests::testWebsocketFrameExactlyFillsReadBuffer()
+{
+    try
+    {
+        Settings settings;
+        std::shared_ptr<PluginLoader> pluginLoader = std::make_shared<PluginLoader>();
+        std::shared_ptr<SubscriptionStore> store(new SubscriptionStore());
+        std::shared_ptr<ThreadData> t(new ThreadData(0, settings, pluginLoader, std::weak_ptr<MainApp>()));
+
+        int listen_socket = socket(AF_INET, SOCK_STREAM, 0);
+        FileCloser listener_closer(listen_socket);
+
+        int optval = 1;
+        check<std::runtime_error>(setsockopt(listen_socket, SOL_SOCKET, SO_REUSEADDR | SO_REUSEPORT, &optval, sizeof(optval)));
+
+        BindAddr bindAddr(AF_INET, "127.0.0.1", 22123);
+
+        check<std::runtime_error>(bind(listen_socket, bindAddr.get(), bindAddr.getLen()));
+        check<std::runtime_error>(listen(listen_socket, 64));
+
+        int client_socket = socket(AF_INET, SOCK_STREAM, 0);
+        int flags = fcntl(listen_socket, F_GETFL);
+        check<std::runtime_error>(fcntl(client_socket, F_SETFL, flags | O_NONBLOCK ));
+
+        std::shared_ptr<Client> c1(new Client(ClientType::Normal, client_socket, t, FmqSsl(), ConnectionProtocol::WebsocketMqtt, HaProxyMode::Off, nullptr, settings, false));
+        c1->addToEpoll(EPOLLIN);
+        std::shared_ptr<Client> client = c1;
+        t->giveClient(std::move(c1));
+
+        ::connect(client_socket, bindAddr.get(), bindAddr.getLen());
+
+        int socket_to_client = accept(listen_socket, nullptr, nullptr);
+        FileCloser socket_to_client_closer(socket_to_client);
+
+        if (socket_to_client < 0)
+            throw std::runtime_error("Couldn't accept socket.");
+
+        flags = fcntl(listen_socket, F_GETFL);
+        check<std::runtime_error>(fcntl(socket_to_client, F_SETFL, flags | O_NONBLOCK ));
+
+        int error = 0;
+        socklen_t optlen = sizeof(int);
+        int count = 0;
+        do
+        {
+            check<std::runtime_error>(getsockopt(client_socket, SOL_SOCKET, SO_ERROR, &error, &optlen));
+        }
+        while(error == EINPROGRESS && count++ < 1000);
+
+        if (error > 0 && error != EINPROGRESS)
+            throw std::runtime_error(strerror(error));
+
+        std::ifstream input("plainwebsocketpacket1_handshake.dat", std::ios::binary);
+        std::vector<unsigned char> websocketstart(std::istreambuf_iterator<char>(input), {});
+
+        {
+            write(socket_to_client, websocketstart.data(), websocketstart.size());
+            client->readFdIntoBuffer();
+            client->writeBufIntoFd();
+            std::vector<char> answer = readFromSocket(socket_to_client, true);
+            std::string answer_string(answer.begin(), answer.end());
+
+            QVERIFY(startsWith(answer_string, "HTTP/1.1 101 Switching Protocols"));
+        }
+
+        // A CONNECT packet that is bigger than the initial read buffer.
+        const size_t clientIdLength = 1086;
+        const size_t remainingLength = 12 + clientIdLength;
+        QCOMPARE(remainingLength, 1098u);
+
+        std::vector<char> connect;
+        connect.push_back(0x10);
+        connect.push_back(static_cast<char>((remainingLength % 128) | 0x80));
+        connect.push_back(static_cast<char>(remainingLength / 128));
+        connect.push_back(0);
+        connect.push_back(4);
+        connect.push_back('M');
+        connect.push_back('Q');
+        connect.push_back('T');
+        connect.push_back('T');
+        connect.push_back(4); // Protocol level
+        connect.push_back(0x02); // Clean session
+        connect.push_back(0); // Keep alive
+        connect.push_back(0);
+        connect.push_back(static_cast<char>(clientIdLength >> 8));
+        connect.push_back(static_cast<char>(clientIdLength & 0xFF));
+        connect.insert(connect.end(), clientIdLength, 'a');
+        QCOMPARE(connect.size(), 3 + remainingLength);
+
+        // The usable space of a circular buffer is one less than its capacity.
+        const size_t firstPayloadSize = settings.clientInitialBufferSize - 1;
+        QCOMPARE(firstPayloadSize, 1023u);
+
+        auto writeBinaryFrame = [&](const char *data, size_t len) {
+            std::vector<char> frame;
+            frame.push_back(static_cast<char>(0x82)); // Final fragment, opcode 2, binary.
+
+            if (len < 126)
+            {
+                frame.push_back(static_cast<char>(len)); // Unmasked.
+            }
+            else
+            {
+                frame.push_back(126); // Unmasked, 16 bit extended payload length.
+                frame.push_back(static_cast<char>(len >> 8));
+                frame.push_back(static_cast<char>(len & 0xFF));
+            }
+
+            frame.insert(frame.end(), data, data + len);
+            QCOMPARE(write(socket_to_client, frame.data(), frame.size()), static_cast<ssize_t>(frame.size()));
+        };
+
+        std::vector<MqttPacket> packetQueueIn;
+
+        writeBinaryFrame(connect.data(), firstPayloadSize);
+        pollFd(client_socket, true);
+        QVERIFY(client->readFdIntoBuffer() == DisconnectStage::NotInitiated);
+        client->bufferToMqttPackets(packetQueueIn, client);
+        QVERIFY(packetQueueIn.empty());
+
+        writeBinaryFrame(connect.data() + firstPayloadSize, connect.size() - firstPayloadSize);
+        pollFd(client_socket, true);
+        QVERIFY(client->readFdIntoBuffer() == DisconnectStage::NotInitiated);
+        client->bufferToMqttPackets(packetQueueIn, client);
+
+        QCOMPARE(packetQueueIn.size(), 1u);
+        QVERIFY(packetQueueIn.front().packetType == PacketType::CONNECT);
+    }
+    catch (std::exception &ex)
+    {
+        QVERIFY2(false, ex.what());
+    }
+}
+
 static std::optional<HttpRequest> parseHttpHeaderFromString(const std::string &s)
 {
     CirBuf buf(1024);
