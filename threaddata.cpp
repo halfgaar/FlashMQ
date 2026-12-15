@@ -1251,7 +1251,10 @@ void ThreadData::doKeepAliveCheck()
                 for (KeepAliveCheck const &k : checks)
                 {
                     std::shared_ptr<Client> client = k.client.lock();
-                    if (client)
+                    if (!client)
+                        continue;
+
+                    try
                     {
                         clientsChecked++;
 
@@ -1262,12 +1265,18 @@ void ThreadData::doKeepAliveCheck()
 
                         if (client->connectionExpired())
                         {
+                            client->setExpirationReason();
                             clientsToRemove.push_back(client);
                         }
                         else
                         {
                             clientsToRecheck.push_back(client);
                         }
+                    }
+                    catch (std::exception &ex)
+                    {
+                        client->setDisconnectReason(ex.what());
+                        clientsToRemove.push_back(client);
                     }
                 }
 
@@ -1276,8 +1285,16 @@ void ThreadData::doKeepAliveCheck()
 
             for (std::shared_ptr<Client> &c : clientsToRecheck)
             {
-                c->resetBuffersIfEligible();
-                queueClientNextKeepAliveCheck(c);
+                try
+                {
+                    c->resetBuffersIfEligible();
+                    queueClientNextKeepAliveCheck(c);
+                }
+                catch (std::exception &ex)
+                {
+                    c->setDisconnectReason(ex.what());
+                    clientsToRemove.push_back(c);
+                }
             }
         }
 
@@ -1286,7 +1303,6 @@ void ThreadData::doKeepAliveCheck()
 
         for (std::shared_ptr<Client> c : clientsToRemove)
         {
-            c->setExpirationReason();
             priv->clients.by_fd.erase(c->getFd());
         }
     }
