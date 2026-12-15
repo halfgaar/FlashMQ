@@ -22,6 +22,7 @@ See LICENSE for license details.
 #include <openssl/ssl.h>
 #include <openssl/err.h>
 
+#include "constants.h"
 #include "logger.h"
 #include "threadglobals.h"
 #include "threadloop.h"
@@ -868,6 +869,7 @@ void MainApp::start()
                     if (listener->mqtt3QoSExceedAction)
                         client->setMqtt3QoSExceedAction(listener->mqtt3QoSExceedAction.value());
 
+                    client->startAuthPending();
                     thread_data->giveClient(std::move(client));
 
                     globals->stats.socketConnects.inc();
@@ -1252,7 +1254,7 @@ void MainApp::reloadTimers(const Settings *old_settings)
 
     {
         auto fKeepAlive = std::bind(&MainApp::queueKeepAliveCheckAtAllThreads, this);
-        timed_tasks.addTask(fKeepAlive, 5000, true);
+        timed_tasks.addTask(fKeepAlive, std::chrono::milliseconds(KEEPALIVE_CHECK_INTERVAL).count(), true);
     }
 
     {

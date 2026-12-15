@@ -44,7 +44,6 @@ void logStringStreamQueuedHelper(std::ostringstream &oss, Client *client);
 struct KeepAliveCheck
 {
     std::weak_ptr<Client> client;
-    bool recheck = true;
 
     KeepAliveCheck(const std::shared_ptr<Client> client);
 };
@@ -220,7 +219,7 @@ public:
     void queueRemoveExpiredSessions();
     void queuePurgeSubscriptionTree();
     void queueRemoveExpiredRetainedMessages();
-    void queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client, bool keepRechecking);
+    void queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client);
     void continuationOfAuthentication(std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData);
     void queueContinuationOfAuthentication(
             const std::shared_ptr<Client> &client, AuthResult authResult, const std::string &authMethod, const std::string &returnData, const uint32_t delay_in_ms);

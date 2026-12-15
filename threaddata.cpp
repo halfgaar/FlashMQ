@@ -164,7 +164,7 @@ void ThreadData::queueRemoveExpiredRetainedMessages()
     wakeUpThread();
 }
 
-void ThreadData::queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client, bool keepRechecking)
+void ThreadData::queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client)
 {
     assert(pthread_self() == thread_id);
 
@@ -172,7 +172,6 @@ void ThreadData::queueClientNextKeepAliveCheck(std::shared_ptr<Client> &client, 
     const std::chrono::seconds when = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch() + k);
 
     KeepAliveCheck check(client);
-    check.recheck = keepRechecking;
     priv->queuedKeepAliveChecks[when].push_back(check);
 }
 
@@ -345,7 +344,7 @@ void ThreadData::bridgeReconnect()
 
             priv->clients.by_fd[sockfd] = c;
 
-            queueClientNextKeepAliveCheck(c, true);
+            queueClientNextKeepAliveCheck(c);
 
             if (session)
             {
@@ -809,8 +808,7 @@ void ThreadData::acceptPendingClients()
 
         const int fd = client->getFd();
 
-        // A non-repeating keep-alive check is for when clients do a TCP connect and then nothing else.
-        queueClientNextKeepAliveCheck(client, false);
+        queueClientNextKeepAliveCheck(client);
 
         client->addToEpoll(EPOLLIN);
         priv->clients.by_fd[fd] = std::move(client);
@@ -1056,12 +1054,10 @@ void ThreadData::serverInitiatedDisconnect(const std::shared_ptr<Client> &client
 
 void ThreadData::queueDoKeepAliveCheck()
 {
-    auto task_queue_locked = pub->taskQueue.lock();
-
-    auto f = std::bind(&ThreadData::doKeepAliveCheck, this);
-    task_queue_locked->push_back(f);
-
-    wakeUpThread();
+    auto f = [this]() {
+        this->doKeepAliveCheck();
+    };
+    addImmediateTask(f);
 }
 
 void ThreadData::queueQuit()
@@ -1264,11 +1260,11 @@ void ThreadData::doKeepAliveCheck()
                             client->writePing();
                         }
 
-                        if (client->keepAliveExpired())
+                        if (client->connectionExpired())
                         {
                             clientsToRemove.push_back(client);
                         }
-                        else if (k.recheck)
+                        else
                         {
                             clientsToRecheck.push_back(client);
                         }
@@ -1281,7 +1277,7 @@ void ThreadData::doKeepAliveCheck()
             for (std::shared_ptr<Client> &c : clientsToRecheck)
             {
                 c->resetBuffersIfEligible();
-                queueClientNextKeepAliveCheck(c, true);
+                queueClientNextKeepAliveCheck(c);
             }
         }
 
@@ -1290,7 +1286,7 @@ void ThreadData::doKeepAliveCheck()
 
         for (std::shared_ptr<Client> c : clientsToRemove)
         {
-            c->setDisconnectReason("Keep-alive expired: " + c->getKeepAliveInfoString());
+            c->setExpirationReason();
             priv->clients.by_fd.erase(c->getFd());
         }
     }

@@ -17,6 +17,7 @@ See LICENSE for license details.
 #include <chrono>
 #include <netinet/tcp.h>
 
+#include "constants.h"
 #include "logger.h"
 #include "utils.h"
 #include "threadglobals.h"
@@ -650,16 +651,22 @@ std::string Client::repr_endpoint()
 }
 
 /**
- * @brief Client::keepAliveExpired
+ * @brief Returns whether this connection has expired or not. Logic depends on whether it's authenticated or not.
  * @return
+ *
+ * Before a client is authenticated, the keep-alive value is either absent or not yet trusted. Therefore in
+ * the pre-auth stage, there is other logic.
  *
  * [MQTT-3.1.2-24]: "If the Keep Alive value is non-zero and the Server does not receive a Control Packet from the
  * Client within one and a half times the Keep Alive time period, it MUST disconnect the Network Connection to
  * the Client as if the network had failed."
  */
-bool Client::keepAliveExpired()
+bool Client::connectionExpired() const
 {
-    auto timeout = getConnectionTimeout();
+    if (mAuthPendingSince)
+        return mAuthPendingSince.value() + AUTHENTICATION_TIMEOUT < std::chrono::steady_clock::now();
+
+    auto timeout = getKeepAliveTimeout();
 
     if (!timeout.has_value())
         return false;
@@ -669,22 +676,13 @@ bool Client::keepAliveExpired()
     return result;
 }
 
-std::optional<std::chrono::seconds> Client::getConnectionTimeout() const
+std::optional<std::chrono::seconds> Client::getKeepAliveTimeout() const
 {
     if (!keepalive.has_value())
         return {};
 
     std::chrono::seconds timeout { keepalive.value() + keepalive.value()/2 };
     return timeout;
-}
-
-std::string Client::getKeepAliveInfoString() const
-{
-    std::chrono::seconds secondsSinceLastActivity = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - lastActivity);
-
-    std::string s = formatString("authenticated=%s, keep-alive=%s, last activity=%s seconds ago.", std::to_string(authenticated).c_str(),
-                                 keepaliveText().c_str(), std::to_string(secondsSinceLastActivity.count()).c_str());
-    return s;
 }
 
 void Client::resetBuffersIfEligible()
@@ -1172,6 +1170,24 @@ void Client::setDisconnectReason(const std::string &reason, const int logLevel)
         this->disconnectReasonLogLevel = logLevel;
 }
 
+void Client::setExpirationReason()
+{
+    using namespace std::chrono;
+
+    if (mAuthPendingSince)
+    {
+        const std::string msg("Authentication not completed within " + std::to_string(AUTHENTICATION_TIMEOUT.count()) + "s.");
+        setDisconnectReason(msg);
+        return;
+    }
+
+    seconds secondsSinceLastActivity = duration_cast<seconds>(steady_clock::now() - lastActivity);
+    std::ostringstream oss;
+    oss << "Keep-alive expired: authenticated=" << this->authenticated << ", keep-alive=" << keepaliveText()
+        << ", last activity=" << secondsSinceLastActivity.count() << " seconds ago.";
+    setDisconnectReason(oss.str());
+}
+
 void Client::setDisconnectReasonFromSocketError()
 {
     int error = 0;
@@ -1196,9 +1212,9 @@ std::chrono::seconds Client::getSecondsTillKeepAliveAction() const
         return std::chrono::seconds(this->keepalive.value_or(120));
 
     if (!this->authenticated)
-        return std::chrono::seconds(30);
+        return UNAUTHENTICATED_RECHECK_INTERVAL;
 
-    const std::chrono::seconds timeout = getConnectionTimeout().value_or(std::chrono::seconds(300));
+    const std::chrono::seconds timeout = getKeepAliveTimeout().value_or(std::chrono::seconds(300));
     const std::chrono::time_point<std::chrono::steady_clock> kill_at = this->lastActivity + timeout + std::chrono::seconds(2);
 
     std::chrono::seconds secondsTillKillTime = std::chrono::duration_cast<std::chrono::seconds>(kill_at - std::chrono::steady_clock::now());
@@ -1228,6 +1244,19 @@ void Client::clearWill()
 
     if (session)
         session->clearWill();
+}
+
+void Client::setAuthenticated(bool value)
+{
+    authenticated = value;
+
+    if (value)
+        mAuthPendingSince.reset();
+}
+
+void Client::startAuthPending()
+{
+    this->mAuthPendingSince = std::chrono::steady_clock::now();
 }
 
 std::string Client::getClientIdOrPrefix() const

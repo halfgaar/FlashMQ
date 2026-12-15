@@ -116,6 +116,7 @@ class Client
     CirBuf readbuf;
     MutexOwned<WriteBuf> writebuf;
 
+    std::optional<std::chrono::time_point<std::chrono::steady_clock>> mAuthPendingSince;
     bool authenticated = false;
     bool connectPacketSeen = false;
     bool readyForReading = true;
@@ -215,7 +216,8 @@ public:
     void stageWill(WillPublish &&willPublish);
     void setWillFromStaged();
     void clearWill();
-    void setAuthenticated(bool value) { authenticated = value;}
+    void setAuthenticated(bool value);
+    void startAuthPending();
     bool getAuthenticated() { return authenticated; }
     bool hasConnectPacketSeen() { return connectPacketSeen; }
     void setHasConnectPacketSeen() { connectPacketSeen = true; }
@@ -231,6 +233,7 @@ public:
     void assignSession(const std::shared_ptr<Session> &session);
     std::shared_ptr<Session> getSession();
     void setDisconnectReason(const std::string &reason, const int logLevel=-1);
+    void setExpirationReason();
     void setDisconnectReasonFromSocketError();
     std::chrono::seconds getSecondsTillKeepAliveAction() const;
     const std::optional<std::string> &getLocalPrefix() const;
@@ -252,9 +255,8 @@ public:
     std::string keepaliveText() const;
     std::string repr();
     std::string repr_endpoint();
-    bool keepAliveExpired();
-    std::optional<std::chrono::seconds> getConnectionTimeout() const;
-    std::string getKeepAliveInfoString() const;
+    bool connectionExpired() const;
+    std::optional<std::chrono::seconds> getKeepAliveTimeout() const;
     void resetBuffersIfEligible();
 
     void setTopicAlias(const uint16_t alias_id, const std::string &topic);
