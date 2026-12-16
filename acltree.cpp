@@ -171,8 +171,6 @@ void AclTree::findPermissionRecursive(std::vector<std::string>::const_iterator c
                                       const AclNode *this_node, std::vector<AclGrant> &collectedPermissions, const std::string &username,
                                       const std::string &clientid) const
 {
-    const std::string &cur_published_subtop = *cur_published_subtopic_it;
-
     if (cur_published_subtopic_it == end)
     {
         const std::vector<AclGrant> &grants = this_node->getGrants();
@@ -193,6 +191,7 @@ void AclTree::findPermissionRecursive(std::vector<std::string>::const_iterator c
         collectedPermissions.insert(collectedPermissions.end(), grants.begin(), grants.end());
     }
 
+    const std::string &cur_published_subtop = *cur_published_subtopic_it;
     const auto next_subtopic_it = ++cur_published_subtopic_it;
 
     if (this_node->hasChild(cur_published_subtop))
