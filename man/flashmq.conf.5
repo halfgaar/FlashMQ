@@ -5,7 +5,7 @@
 \\$2 \(la\\$1\(ra\\$3
 ..
 .if \n(.g .mso www.tmac
-.TH flashmq.conf 5 "jun 20 2026" "" ""
+.TH flashmq.conf 5 "dec 16 2026" "" ""
 .SH NAME
 flashmq.conf \- FlashMQ configuration file format
 .SH SYNOPSIS
@@ -200,6 +200,13 @@ When a \fB\m[green]storage_dir\fR\m[] is defined, specify which information shou
 The option \fIbridge_info\fR causes a small bit of meta data of the bridges to be saved. See the bridge option \fB\fB\m[green]use_saved_clientid\fR\m[]\fR.
 
 The default is \fIall\fR, but as soon as this option is defined, it's cleared, and the desired list has to be composed.
+.TP
+\*(T<\fB\m[green]max_keepalive\m[] \fI\m[cyan]-1|5-65535\m[]\fR\fR\*(T>
+Maximum keep-alive a client may use; higher values, and 0, are clamped to this. This is to prevent clients from dictating how long the server should hold on to resources (connections, buffers, etc), either with a high keep-alive, or no keep-alives (value 0). Note that MQTT3 has no ability to communicate this back to the client, so it will get disconnected unexpectedly.
+
+A value of -1 disables keep-alive clamping. This also allows a client, MQTT3 or MQTT5, to set 0 as keep-alive value. This may be useful for clients with networks with frequent dropouts, although when message delivery is attempted on such connections, they will generate errors and also get disconnected.
+
+Default value: \fI900\fR
 .TP
 \*(T<\fB\m[green]max_qos_msg_pending_per_client\m[] \fI\m[cyan]number\m[]\fR\fR\*(T>
 .TQ
