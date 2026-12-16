@@ -39,7 +39,7 @@ AclGrant stringToAclGrant(const std::string &s);
  */
 class AclNode
 {
-    bool empty = false;
+    bool empty = true;
 
     std::unordered_map<std::string, std::unique_ptr<AclNode>> children;
     std::unique_ptr<AclNode> childrenPlus; // The + sign in MQTT represents a single-level wildcard

@@ -26,6 +26,7 @@ AclNode *AclNode::getChildren(const std::string &subtopic, bool registerPattern)
     if (!node)
     {
         node = std::make_unique<AclNode>();
+        this->empty = false;
 
         if (registerPattern)
         {
@@ -55,7 +56,10 @@ const AclNode *AclNode::getChildren(const std::string &subtopic) const
 AclNode *AclNode::getChildrenPlus()
 {
     if (!childrenPlus)
+    {
         childrenPlus = std::make_unique<AclNode>();
+        this->empty = false;
+    }
 
     return childrenPlus.get();
 }
@@ -241,8 +245,11 @@ AuthResult AclTree::findPermission(const std::vector<std::string> &subtopicsPubl
 
     collectedPermissions.clear();
 
-    if (username.empty() && !rootAnonymous.isEmpty())
-        findPermissionRecursive(subtopicsPublish.begin(), subtopicsPublish.end(), &rootAnonymous, collectedPermissions, username, clientid);
+    if (username.empty())
+    {
+        if (!rootAnonymous.isEmpty())
+            findPermissionRecursive(subtopicsPublish.begin(), subtopicsPublish.end(), &rootAnonymous, collectedPermissions, username, clientid);
+    }
     else
     {
         auto it = rootPerUser.find(username);
