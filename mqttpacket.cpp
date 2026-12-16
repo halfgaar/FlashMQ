@@ -2250,10 +2250,6 @@ void MqttPacket::handlePublish(std::shared_ptr<Client> &sender)
     }
     else
     {
-        // Doing this before the authentication on purpose, so when the publish is not allowed, the QoS control packets are allowed and can finish.
-        if (publishData.qos == 2)
-            sender->getSession()->addIncomingQoS2MessageId(_packet_id);
-
         const uint8_t qos_org = this->publishData.qos;
         const bool retain_org = this->publishData.retain;
         const bool altered = authentication.alterPublish(
@@ -2271,38 +2267,48 @@ void MqttPacket::handlePublish(std::shared_ptr<Client> &sender)
         if (altered || qos_org != this->publishData.qos)
             this->dontReuseBites = true;
 
+        // MQTT3 has no auth fail code, so must complete the PUBREC/PUBREL cycle.
+        if (this->protocolVersion < ProtocolVersion::Mqtt5 && qos_org == 2)
+            sender->getSession()->addIncomingQoS2MessageId(_packet_id);
+
         const AuthResult authResult = authentication.aclWriteCheck(this->publishData, getPayloadView());
-        if (authResult == AuthResult::success || authResult == AuthResult::success_without_setting_retained)
+        if (authResult == AuthResult::success || authResult == AuthResult::success_without_setting_retained || authResult == AuthResult::success_but_drop_publish)
         {
-            if (publishData.retain)
-            {
-                if (authResult == AuthResult::success && settings->retainedMessagesMode <= RetainedMessagesMode::EnabledWithoutPersistence)
-                {
-                    publishData.payload = getPayloadCopy();
-                    globals->subscriptionStore.trySetRetainedMessages(publishData, publishData.getSubtopics());
-                }
-                else if (settings->retainedMessagesMode == RetainedMessagesMode::Downgrade)
-                {
-                    publishData.retain = false;
-                    bites[0] &= 0b11111110;
-                    first_byte = std::bit_cast<uint8_t>(bites[0]);
-                }
-            }
+            if (this->protocolVersion >= ProtocolVersion::Mqtt5 && qos_org == 2)
+                sender->getSession()->addIncomingQoS2MessageId(_packet_id);
 
-            if (!publishData.retain || settings->retainedMessagesMode <= RetainedMessagesMode::Downgrade)
+            if (authResult == AuthResult::success_but_drop_publish)
             {
-                // Set dup flag to 0, because that must not be propagated [MQTT-3.3.1-3].
-                bites[0] &= 0b11110111;
-                first_byte = std::bit_cast<uint8_t>(bites[0]);
-
-                PublishCopyFactory factory(this);
                 ackSender.sendNow(sender.get());
-                globals->subscriptionStore.queuePacketAtSubscribers(factory, sender->getClientId(), sender->getFmqClientGroupId());
             }
-        }
-        else if (authResult == AuthResult::success_but_drop_publish)
-        {
-            ackSender.sendNow(sender.get());
+            else
+            {
+                if (publishData.retain)
+                {
+                    if (authResult == AuthResult::success && settings->retainedMessagesMode <= RetainedMessagesMode::EnabledWithoutPersistence)
+                    {
+                        publishData.payload = getPayloadCopy();
+                        globals->subscriptionStore.trySetRetainedMessages(publishData, publishData.getSubtopics());
+                    }
+                    else if (settings->retainedMessagesMode == RetainedMessagesMode::Downgrade)
+                    {
+                        publishData.retain = false;
+                        bites[0] &= 0b11111110;
+                        first_byte = std::bit_cast<uint8_t>(bites[0]);
+                    }
+                }
+
+                if (!publishData.retain || settings->retainedMessagesMode <= RetainedMessagesMode::Downgrade)
+                {
+                    // Set dup flag to 0, because that must not be propagated [MQTT-3.3.1-3].
+                    bites[0] &= 0b11110111;
+                    first_byte = std::bit_cast<uint8_t>(bites[0]);
+
+                    PublishCopyFactory factory(this);
+                    ackSender.sendNow(sender.get());
+                    globals->subscriptionStore.queuePacketAtSubscribers(factory, sender->getClientId(), sender->getFmqClientGroupId());
+                }
+            }
         }
         else
         {
