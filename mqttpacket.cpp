@@ -665,7 +665,7 @@ ConnectData MqttPacket::parseConnectData(std::shared_ptr<Client> &sender)
     const std::string_view magic_marker = readBytes(variable_header_length);
     const uint8_t protocolVersionByte = readUint8();
     result.protocol_level_byte = protocolVersionByte & 0x7F;
-    result.bridge = protocolVersionByte & 0x80; // Unofficial, defacto, way of specifying that. MQTT5 uses subscription options for it.
+    result.bridge = result.protocol_level_byte < 5 && (protocolVersionByte & 0x80); // Unofficial, defacto, way of specifying that. MQTT5 uses subscription options for it.
 
     if (magic_marker == "MQTT")
     {
