@@ -426,6 +426,7 @@ void ConfigFileParser::loadFile(bool test)
     std::optional<BridgeConfig> curBridge;
     std::list<BridgeConfig> preMultipliedBridges;
     Settings tmpSettings;
+    int configuredListeners = 0;
 
     curParseLevel.push(ConfigParseLevel::Root);
     const std::set<std::string> blockNames {"listen", "bridge"};
@@ -475,6 +476,8 @@ void ConfigFileParser::loadFile(bool test)
         {
             if (curParseLevel.top() == ConfigParseLevel::Listen)
             {
+                configuredListeners++;
+
                 curListener->isValid();
 
                 if (curListener->dropListener())
@@ -1457,6 +1460,9 @@ void ConfigFileParser::loadFile(bool test)
 
         testCorrectNumberOfValues(key, number_of_expected_values, values);
     }
+
+    if (configuredListeners > 0 && tmpSettings.listeners.empty())
+        throw ConfigFileException("Listeners defined, but all of them were dropped. Not making default plain listener.");
 
     checkUniqueBridgeNames(preMultipliedBridges);
 
