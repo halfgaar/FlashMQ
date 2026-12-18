@@ -309,6 +309,9 @@ MqttPacket::MqttPacket(const Connect &connect) :
     if (connect.receiveMax)
         non_optional(properties)->writeReceiveMax(connect.receiveMax.value());
 
+    if (connect.maxPacketSize)
+        non_optional(properties)->writeMaxPacketSize(connect.maxPacketSize.value());
+
     if (connect.authenticationMethod)
         non_optional(properties)->writeAuthenticationMethod(connect.authenticationMethod.value());
 
