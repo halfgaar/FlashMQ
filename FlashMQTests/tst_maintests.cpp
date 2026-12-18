@@ -2084,6 +2084,132 @@ void MainTests::testQosDowngradeOnOfflineClients()
     MYCASTCOMPARE(12, testCount);
 }
 
+/**
+ * Publishes queued for an offline client that are too big for the Maximum Packet Size the client reconnects with, must be
+ * discarded [MQTT-3.1.2-25], and not delivered on a later connection without that limit. Their receive-maximum quota must
+ * also be returned, otherwise later publishes are dropped.
+ *
+ * See https://github.com/halfgaar/FlashMQ/issues/195
+ */
+void MainTests::testQueuedPublishBiggerThanMaxPacketSizeIsDropped()
+{
+    const std::string topic = "maxpacketsize/offline";
+    const std::string big_payload(400, 'B');
+    const uint16_t receive_max = 3;
+
+    std::unique_ptr<FlashMQTestClient> receiver = std::make_unique<FlashMQTestClient>();
+    receiver->start();
+    receiver->connectClient(ProtocolVersion::Mqtt5, true, 600, [&](Connect &connect) {
+        connect.clientid = "TheReceiver";
+        connect.receiveMax = receive_max;
+    });
+    receiver->subscribe(topic, 1);
+    receiver->disconnect(ReasonCodes::Success);
+    receiver.reset();
+
+    FlashMQTestClient sender;
+    sender.start();
+    sender.connectClient(ProtocolVersion::Mqtt5);
+
+    // Fill the entire receive maximum with packets that will be too big, so leaked quota would block everything after.
+    for (int i = 0; i < receive_max; i++)
+        sender.publish(topic, big_payload, 1);
+
+    receiver = std::make_unique<FlashMQTestClient>();
+    receiver->start();
+    receiver->connectClient(ProtocolVersion::Mqtt5, false, 600, [&](Connect &connect) {
+        connect.clientid = "TheReceiver";
+        connect.receiveMax = receive_max;
+        connect.maxPacketSize = 120;
+    });
+
+    usleep(250000);
+
+    {
+        auto ro = receiver->receivedObjects.lock();
+        QVERIFY(ro->receivedPublishes.empty());
+    }
+
+    // The quota of the dropped packets must be available again.
+    for (int i = 0; i < receive_max; i++)
+        sender.publish(topic, "online", 1);
+
+    receiver->waitForMessageCount(receive_max);
+
+    {
+        auto ro = receiver->receivedObjects.lock();
+        MYCASTCOMPARE(ro->receivedPublishes.size(), receive_max);
+        QVERIFY(std::all_of(ro->receivedPublishes.begin(), ro->receivedPublishes.end(), [](MqttPacket &pack) { return pack.getPayloadCopy() == "online";}));
+    }
+
+    receiver->disconnect(ReasonCodes::Success);
+    receiver.reset();
+
+    // Reconnecting without a size limit must not deliver the dropped packets after all.
+    receiver = std::make_unique<FlashMQTestClient>();
+    receiver->start();
+    receiver->connectClient(ProtocolVersion::Mqtt5, false, 600, [&](Connect &connect) {
+        connect.clientid = "TheReceiver";
+        connect.receiveMax = receive_max;
+    });
+
+    usleep(250000);
+
+    auto ro = receiver->receivedObjects.lock();
+    QVERIFY(ro->receivedPublishes.empty());
+}
+
+/**
+ * Like testQueuedPublishBiggerThanMaxPacketSizeIsDropped(), but for publishes to an on-line client.
+ */
+void MainTests::testOnlinePublishBiggerThanMaxPacketSizeReleasesQuota()
+{
+    const std::string topic = "maxpacketsize/online";
+    const std::string big_payload(400, 'B');
+    const uint16_t receive_max = 3;
+
+    std::unique_ptr<FlashMQTestClient> receiver = std::make_unique<FlashMQTestClient>();
+    receiver->start();
+    receiver->connectClient(ProtocolVersion::Mqtt5, true, 600, [&](Connect &connect) {
+        connect.clientid = "TheReceiver";
+        connect.receiveMax = receive_max;
+        connect.maxPacketSize = 120;
+    });
+    receiver->subscribe(topic, 1);
+
+    FlashMQTestClient sender;
+    sender.start();
+    sender.connectClient(ProtocolVersion::Mqtt5);
+
+    for (int i = 0; i < receive_max; i++)
+        sender.publish(topic, big_payload, 1);
+    for (int i = 0; i < receive_max; i++)
+        sender.publish(topic, "small", 1);
+
+    receiver->waitForMessageCount(receive_max);
+    usleep(100000);
+
+    {
+        auto ro = receiver->receivedObjects.lock();
+        MYCASTCOMPARE(ro->receivedPublishes.size(), receive_max);
+        QVERIFY(std::all_of(ro->receivedPublishes.begin(), ro->receivedPublishes.end(), [](MqttPacket &pack) { return pack.getPayloadCopy() == "small";}));
+    }
+
+    receiver->disconnect(ReasonCodes::Success);
+    receiver.reset();
+
+    receiver = std::make_unique<FlashMQTestClient>();
+    receiver->start();
+    receiver->connectClient(ProtocolVersion::Mqtt5, false, 600, [&](Connect &connect) {
+        connect.clientid = "TheReceiver";
+    });
+
+    usleep(250000);
+
+    auto ro = receiver->receivedObjects.lock();
+    QVERIFY(ro->receivedPublishes.empty());
+}
+
 void MainTests::testUserProperties()
 {
     FlashMQTestClient sender;

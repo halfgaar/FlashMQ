@@ -266,6 +266,8 @@ MainTests::MainTests()
     REGISTER_FUNCTION(testReceivingRetainedMessageWithQoS);
     REGISTER_FUNCTION(testQosDowngradeOnOfflineClients);
     REGISTER_FUNCTION(testPacketOrderOnSessionPickup);
+    REGISTER_FUNCTION(testQueuedPublishBiggerThanMaxPacketSizeIsDropped);
+    REGISTER_FUNCTION(testOnlinePublishBiggerThanMaxPacketSizeReleasesQuota);
     REGISTER_FUNCTION(testUserProperties);
     REGISTER_FUNCTION(testMessageExpiry);
     REGISTER_FUNCTION(testExpiredQueuedMessages);

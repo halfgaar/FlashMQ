@@ -154,6 +154,8 @@ class MainTests
 
     void testQosDowngradeOnOfflineClients();
     void testPacketOrderOnSessionPickup();
+    void testQueuedPublishBiggerThanMaxPacketSizeIsDropped();
+    void testOnlinePublishBiggerThanMaxPacketSizeReleasesQuota();
 
     void testUserProperties();
 
