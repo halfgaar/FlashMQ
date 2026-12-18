@@ -87,6 +87,18 @@ bool Session::QoSData::eraseQueuedPublish(const uint16_t packet_id)
     return qosPacketQueue.erase(packet_id);
 }
 
+void Session::QoSData::dropInFlightQueuedPublish(const uint16_t packet_id)
+{
+    increaseFlowControlQuota(packet_id);
+    eraseQueuedPublish(packet_id);
+}
+
+void Session::QoSData::dropPreFlightQueuedPublish(const uint16_t packet_id)
+{
+    eraseQueuedPublish(packet_id);
+    releasePacketId(packet_id);
+}
+
 std::shared_ptr<QueuedPublish> Session::QoSData::getQoSQueueTail()
 {
     return qosPacketQueue.getTail();
@@ -324,8 +336,16 @@ PacketDropReason Session::writePacket(PublishCopyFactory &copyFactory, const uin
     if (!c->isRetainedAvailable())
         readCheckResult.effective_retain = false;
 
-    return c->writeMqttPacketAndBlameThisClient(
+    const PacketDropReason drop_result = c->writeMqttPacketAndBlameThisClient(
         copyFactory, readCheckResult.effective_qos, pack_id.value_or(0), readCheckResult.effective_retain, subscriptionIdentifier, topic_override);
+
+    if (pack_id.has_value() && drop_result == PacketDropReason::BiggerThanPacketLimit)
+    {
+        MutexLocked<QoSData> qos_locked = qos.lock();
+        qos_locked->dropInFlightQueuedPublish(pack_id.value());
+    }
+
+    return drop_result;
 }
 
 /**
@@ -394,19 +414,19 @@ void Session::sendAllPendingQosData()
                 qp_ = qp_->next.lock();
 
                 Publish &pub = qp->getPublish();
+                bool abandon_queued_publish = false;
 
                 if (pub.hasExpired() || (authentication.aclWriteCheck(pub, pub.payload) != AuthResult::success))
+                    abandon_queued_publish = true;
+                else if (qos_locked->flowControlExhausted())
                 {
-                    qos_locked->eraseQueuedPublish(qp->getPacketId());
-                    qos_locked->releasePacketId(qp->getPacketId());
-                    continue;
+                    abandon_queued_publish = true;
+                    logger->logf(LOG_WARNING, "Dropping QoS message(s) for client '%s', because it exceeds its receive maximum.", client_id.c_str());
                 }
 
-                if (qos_locked->flowControlExhausted())
+                if (abandon_queued_publish)
                 {
-                    logger->logf(LOG_WARNING, "Dropping QoS message(s) for client '%s', because it exceeds its receive maximum.", client_id.c_str());
-                    qos_locked->eraseQueuedPublish(qp->getPacketId());
-                    qos_locked->releasePacketId(qp->getPacketId());
+                    qos_locked->dropPreFlightQueuedPublish(qp->getPacketId());
                     continue;
                 }
 
@@ -426,6 +446,7 @@ void Session::sendAllPendingQosData()
         for(std::tuple<Publish, std::optional<std::string>, uint16_t> &p : copiedPublishes)
         {
             Publish &pub = std::get<Publish>(p);
+            const uint16_t packet_id { std::get<uint16_t>(p) };
             PublishCopyFactory fac(&pub);
 
             /*
@@ -434,11 +455,20 @@ void Session::sendAllPendingQosData()
              */
             const AclReadCheckResult acl_result = fac.aclReadCheck(c->getClientId(), c->getUsername(), 2, true);
 
-            if (acl_result.auth_result != AuthResult::success)
-                continue;
+            PacketDropReason drop_result = PacketDropReason::Success;
 
-            const bool retain = !c->isRetainedAvailable() ? false : acl_result.effective_retain;
-            c->writeMqttPacketAndBlameThisClient(fac, acl_result.effective_qos, std::get<uint16_t>(p), retain, pub.subscriptionIdentifier, std::get<std::optional<std::string>>(p));
+            if (acl_result.auth_result == AuthResult::success)
+            {
+                const bool retain = !c->isRetainedAvailable() ? false : acl_result.effective_retain;
+                drop_result = c->writeMqttPacketAndBlameThisClient(
+                    fac, acl_result.effective_qos, packet_id, retain, pub.subscriptionIdentifier, std::get<std::optional<std::string>>(p));
+            }
+
+            if (acl_result.auth_result != AuthResult::success || drop_result == PacketDropReason::BiggerThanPacketLimit)
+            {
+                MutexLocked<QoSData> qos_locked = qos.lock();
+                qos_locked->dropInFlightQueuedPublish(packet_id);
+            }
         }
 
         for(uint16_t id : copiedQoS2Ids)

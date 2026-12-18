@@ -68,6 +68,8 @@ class Session
         size_t getQueuedByteSize() const;
         size_t getQueuedCount() const;
         bool eraseQueuedPublish(const uint16_t packet_id);
+        void dropInFlightQueuedPublish(const uint16_t packet_id);
+        void dropPreFlightQueuedPublish(const uint16_t packet_id);
         std::shared_ptr<QueuedPublish> getQoSQueueTail();
         void markQoSLogPrinted();
         bool currentPackedIdLogPrinted() const;
