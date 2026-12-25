@@ -80,11 +80,15 @@ class RetainedMessageNode
 {
     friend class SubscriptionStore;
 
+    struct MessageData
+    {
+        std::unique_ptr<RetainedMessage> message;
+        std::chrono::time_point<std::chrono::steady_clock> messageSetAt;
+    };
+
     std::weak_ptr<RetainedMessageNode> parent;
     std::unordered_map<std::string, std::shared_ptr<RetainedMessageNode>> children;
-    std::mutex messageSetMutex;
-    std::unique_ptr<RetainedMessage> message;
-    std::chrono::time_point<std::chrono::steady_clock> messageSetAt;
+    mutable MutexOwned<MessageData> message;
     ssize_t recursiveChildCount {};
 
     ssize_t addPayload(const Publish &publish);

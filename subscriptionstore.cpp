@@ -703,11 +703,11 @@ void SubscriptionStore::giveClientRetainedMessagesRecursively(std::vector<std::s
     {
         Authentication &auth = ThreadGlobals::getThreadData()->authentication;
 
-        std::lock_guard<std::mutex> locker(this_node->messageSetMutex);
+        auto locked_message = this_node->message.lock();
 
-        if (this_node->message)
+        if (locked_message->message)
         {
-            const RetainedMessage &rm = *this_node->message;
+            const RetainedMessage &rm = *locked_message->message;
 
             if (!rm.hasExpired()) // We can't also erase here, because we're operating under a read lock.
             {
@@ -1480,9 +1480,9 @@ void SubscriptionStore::getRetainedMessages(
     std::deque<std::weak_ptr<RetainedMessageNode>> &deferred) const
 {
     {
-        std::lock_guard<std::mutex> locker(this_node->messageSetMutex);
-        if (this_node->message)
-            outputList.emplace_back(*this_node->message);
+        auto locked_message = this_node->message.lock();
+        if (locked_message->message)
+            outputList.emplace_back(*locked_message->message);
     }
 
     for(auto &pair : this_node->children)
@@ -1625,13 +1625,17 @@ void SubscriptionStore::expireRetainedMessages(
     RetainedMessageNode *this_node, const std::chrono::time_point<std::chrono::steady_clock> &limit,
     std::deque<std::weak_ptr<RetainedMessageNode>> &deferred, size_t &real_message_counter)
 {
-    if (this_node->message && this_node->message->hasExpired())
     {
-        this_node->message.reset();
-    }
+        auto locked_message = this_node->message.lock();
 
-    if (this_node->message)
-        real_message_counter++;
+        if (locked_message->message && locked_message->message->hasExpired())
+        {
+            locked_message->message.reset();
+        }
+
+        if (locked_message->message)
+            real_message_counter++;
+    }
 
     for (auto _ = this_node->children.begin(); _ != this_node->children.end(); )
     {
@@ -1822,9 +1826,9 @@ void SubscriptionStore::loadSessionsAndSubscriptions(const std::string &filePath
 
 ssize_t RetainedMessageNode::addPayload(const Publish &publish)
 {
-    std::lock_guard<std::mutex> locker(this->messageSetMutex);
+    auto locked_message = message.lock();
 
-    const bool retained_found = message.operator bool();
+    const bool retained_found = static_cast<bool>(locked_message->message);
     ssize_t result = 0;
 
     if (retained_found)
@@ -1833,21 +1837,21 @@ ssize_t RetainedMessageNode::addPayload(const Publish &publish)
     if (publish.payload.empty())
     {
         if (retained_found)
-            message.reset();
+            locked_message->message.reset();
         return result;
     }
 
-    if (message)
+    if (locked_message->message)
     {
-        (*message) = publish;
+        (*locked_message->message) = publish;
     }
     else
     {
-        message = std::make_unique<RetainedMessage>(publish);
+        locked_message->message = std::make_unique<RetainedMessage>(publish);
     }
 
     result++;
-    messageSetAt = std::chrono::steady_clock::now();
+    locked_message->messageSetAt = std::chrono::steady_clock::now();
     return result;
 }
 
@@ -1866,12 +1870,12 @@ std::shared_ptr<RetainedMessageNode> RetainedMessageNode::getChildren(const std:
 
 bool RetainedMessageNode::isOrphaned() const
 {
-    return children.empty() && !message;
+    return children.empty() && !static_cast<bool>(message.lock()->message);
 }
 
 const std::chrono::time_point<std::chrono::steady_clock> RetainedMessageNode::getMessageSetAt() const
 {
-    return this->messageSetAt;
+    return message.lock()->messageSetAt;
 }
 
 void RetainedMessageNode::propagateChildCountIncrement()
