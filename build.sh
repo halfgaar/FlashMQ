@@ -40,6 +40,10 @@ while [[ "$#" -gt 0 ]]; do
       FMQ_ASAN=1
       shift
       ;;
+    --no-psabi-warning)
+      CXXFLAGS="$CXXFLAGS -Wno-psabi"
+      shift
+      ;;
     --*|-*)
       echo -e "\e[31mUnknown option: \e[1m$1\e[0m" >&2
       usage >&2
@@ -75,6 +79,8 @@ if ! make -C "$thisdir/man"; then
     exit 3
   fi
 fi
+
+export CXXFLAGS
 
 BUILD_DIR="FlashMQBuild$BUILD_TYPE"
 
